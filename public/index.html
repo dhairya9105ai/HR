@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pharma CV Hiring &amp; Candidate Screening Portal</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-logo">Rx</div>
+        <div>
+          <h1>Pharma CV Hiring Portal</h1>
+          <p class="subtitle">QA, QC, Production, Regulatory, F&amp;D &amp; Pharma Sales CV Screening</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="storageModeBadge" class="storage-badge" title="Storage backend status">Checking storage...</span>
+        <div class="job-selector-wrap">
+          <label for="jobSelect">Active Requirement:</label>
+          <select id="jobSelect" class="select-input"></select>
+        </div>
+        <button id="btnManageJobs" class="btn btn-secondary">Edit Criteria</button>
+        <button id="btnExportCsv" class="btn btn-primary">Export CSV</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Optional D1 Setup Banner -->
+    <div id="d1NoticeBanner" class="d1-notice hidden">
+      <div>
+        <strong>Running in Browser Storage Mode:</strong> Records are currently saved in this browser.
+        To share records across all office computers on Cloudflare, bind your <strong>D1 SQL Database</strong> as <code>DB</code> under <strong>Settings &rarr; Bindings</strong>.
+      </div>
+      <button type="button" id="btnDismissD1Notice" class="icon-close" aria-label="Dismiss">&times;</button>
+    </div>
+
+    <!-- Active Company Criteria Banner + 1-Click Saved Shortcuts Bar -->
+    <section id="activeJobBanner" class="criteria-banner">
+      <div class="criteria-header">
+        <div>
+          <span class="criteria-tag" id="bannerDept">Quality Assurance</span>
+          <h2 id="bannerTitle">Loading criteria...</h2>
+        </div>
+        <div class="criteria-header-actions">
+          <button type="button" id="btnQuickSaveShortcut" class="btn btn-outline-sm" title="Save the current active criteria as a reusable 1-click shortcut">&#9733; Save Current as Shortcut</button>
+          <button type="button" id="btnNewJob" class="btn btn-primary btn-sm">+ New Role / Custom Criteria</button>
+        </div>
+      </div>
+      <div class="criteria-details" id="bannerCriteria"></div>
+
+      <!-- 1-Click Saved Criteria Shortcuts Strip -->
+      <div class="shortcuts-bar">
+        <div class="shortcuts-bar-head">
+          <span class="shortcuts-label">&#9889; Saved Criteria Shortcuts (1-Click Apply):</span>
+          <span class="muted" style="font-size:11.5px;">Click any preset below to switch criteria &amp; re-rank CVs instantly</span>
+        </div>
+        <div id="dashboardShortcutsList" class="shortcuts-pills"></div>
+      </div>
+    </section>
+
+    <!-- KPI Cards -->
+    <section class="stats-grid">
+      <div class="stat-card" data-view="all">
+        <span class="stat-label">Total CVs Stored</span>
+        <strong class="stat-value" id="statTotal">0</strong>
+      </div>
+      <div class="stat-card stat-best" data-view="best">
+        <span class="stat-label">Best Suitable (&ge;75%)</span>
+        <strong class="stat-value" id="statBest">0</strong>
+      </div>
+      <div class="stat-card stat-shortlisted" data-view="shortlisted">
+        <span class="stat-label">Shortlisted</span>
+        <strong class="stat-value" id="statShortlisted">0</strong>
+      </div>
+      <div class="stat-card stat-selected" data-view="selected">
+        <span class="stat-label">Selected (Post-Interview)</span>
+        <strong class="stat-value" id="statSelected">0</strong>
+      </div>
+      <div class="stat-card stat-pending" data-view="not_selected">
+        <span class="stat-label">Not Selected / Pending</span>
+        <strong class="stat-value" id="statNotSelected">0</strong>
+      </div>
+      <div class="stat-card stat-returning" data-view="returning">
+        <span class="stat-label">Returning Applicants</span>
+        <strong class="stat-value" id="statReturning">0</strong>
+      </div>
+    </section>
+
+    <!-- Multi-Format Upload + Quick Returning-Candidate Check -->
+    <section class="upload-section">
+      <div id="dropZone" class="drop-zone">
+        <input
+          type="file"
+          id="cvFileInput"
+          multiple
+          accept=".pdf,.docx,.txt,.rtf"
+          hidden
+        />
+        <div class="drop-zone-icon">&#128196;</div>
+        <div class="drop-zone-text">
+          <strong>Upload Candidate CVs (PDF, DOCX, TXT, RTF) — Duplicates Checked Automatically</strong>
+          <p>Drag &amp; drop one or multiple CV files here, or <button type="button" id="btnBrowseFiles" class="link-btn">browse from computer</button></p>
+        </div>
+        <div id="uploadStatus" class="upload-status" aria-live="polite"></div>
+      </div>
+
+      <!-- Upload Error Details Banner -->
+      <div id="uploadErrorBox" class="error-alert hidden" role="alert">
+        <div class="error-alert-head">
+          <strong>&#9888; Some Files Could Not Be Processed</strong>
+          <button type="button" id="btnDismissErrors" class="icon-close" aria-label="Dismiss">&times;</button>
+        </div>
+        <div id="uploadErrorList" class="duplicate-alert-list"></div>
+      </div>
+
+      <!-- Duplicate / Returning Candidate Alert Banner -->
+      <div id="duplicateAlertBox" class="duplicate-alert hidden" role="alert">
+        <div class="duplicate-alert-head">
+          <strong>&#9888; Returning Candidate(s) Detected — Already Appeared Before</strong>
+          <button type="button" id="btnDismissDuplicates" class="icon-close" aria-label="Dismiss">&times;</button>
+        </div>
+        <div id="duplicateAlertList" class="duplicate-alert-list"></div>
+      </div>
+
+      <!-- Quick Manual Check Bar -->
+      <div class="quick-check-bar">
+        <label for="dupCheckInput"><strong>Quick History Check:</strong></label>
+        <input
+          type="text"
+          id="dupCheckInput"
+          class="text-input"
+          placeholder="Enter email, phone number, or name to check if they appeared before..."
+        />
+        <button type="button" id="btnDupCheck" class="btn btn-secondary">Check History</button>
+        <div id="dupCheckResult" class="dup-check-result"></div>
+      </div>
+    </section>
+
+    <!-- Controls: View Tabs, Search, Sort -->
+    <section class="toolbar">
+      <div class="view-tabs" role="tablist">
+        <button class="tab-btn active" data-view="all">All Candidates</button>
+        <button class="tab-btn" data-view="best">Best Suitable</button>
+        <button class="tab-btn" data-view="shortlisted">Shortlisted</button>
+        <button class="tab-btn" data-view="selected">Selected &#10003;</button>
+        <button class="tab-btn" data-view="not_selected">Not Selected</button>
+        <button class="tab-btn" data-view="returning">Returning</button>
+      </div>
+
+      <div class="toolbar-right">
+        <input
+          type="search"
+          id="searchInput"
+          class="text-input"
+          placeholder="Search name, HPLC, B.Pharm, QA, email..."
+        />
+        <select id="sortSelect" class="select-input">
+          <option value="score">Sort: Best Suitable First</option>
+          <option value="experience">Sort: Most Experience</option>
+          <option value="newest">Sort: Recently Uploaded</option>
+          <option value="name">Sort: Name (A-Z)</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Candidates Table -->
+    <section class="table-card">
+      <div class="table-wrap">
+        <table class="candidates-table">
+          <thead>
+            <tr>
+              <th class="col-check">Selected</th>
+              <th>Candidate</th>
+              <th>Suitability Match</th>
+              <th>Skills Analysis</th>
+              <th>Exp &amp; Education</th>
+              <th>Interview Status</th>
+              <th class="col-actions">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="candidatesBody">
+            <tr>
+              <td colspan="7" class="empty-state">Loading candidates...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Candidate Detail & Interview Selection Modal -->
+  <div id="candidateModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="modalCandName">Candidate Name</h3>
+          <p id="modalCandContact" class="muted"></p>
+        </div>
+        <button class="icon-close" data-close-modal="candidateModal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body" id="candidateModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Company Job Requirements & Shortcuts Builder Modal -->
+  <div id="jobModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="jobModalTitle">Pharma Hiring Criteria &amp; Shortcuts</h3>
+          <p class="muted">Load a saved shortcut or click Pharma skill chips below to build criteria without typing</p>
+        </div>
+        <button class="icon-close" data-close-modal="jobModal" aria-label="Close">&times;</button>
+      </div>
+      <form id="jobForm" class="modal-body form-stack">
+        <input type="hidden" id="jobFormId" />
+
+        <!-- Step 1: Load from Saved Shortcuts -->
+        <div class="modal-shortcut-box">
+          <div class="modal-shortcut-head">
+            <strong>1. Auto-Fill from Saved Shortcuts:</strong>
+            <span class="muted" style="font-size:12px;">Click any shortcut to load its criteria</span>
+          </div>
+          <div id="modalShortcutsList" class="shortcuts-pills"></div>
+        </div>
+
+        <div class="form-row">
+          <label>
+            Job Role Title *
+            <input type="text" id="jobTitle" class="text-input" required placeholder="e.g., QA Officer / Executive" />
+          </label>
+          <label>
+            Department
+            <input type="text" id="jobDept" class="text-input" placeholder="e.g., Quality Assurance, QC, Production" />
+          </label>
+        </div>
+
+        <!-- Step 2: Pharma Quick-Pick Skill & Qualification Chips -->
+        <div class="chip-picker-box">
+          <div class="chip-picker-header">
+            <strong>2. Quick-Add Pharma Skills &amp; Qualifications:</strong>
+            <div class="chip-target-group" role="group" aria-label="Target field for chips">
+              <span>Add to:</span>
+              <button type="button" class="target-btn active" data-target="jobReqSkills">Required Skills</button>
+              <button type="button" class="target-btn" data-target="jobPrefSkills">Preferred Skills</button>
+              <button type="button" class="target-btn" data-target="jobKeywords">Keywords</button>
+            </div>
+          </div>
+          <div id="pharmaCatTabs" class="pharma-cat-tabs"></div>
+          <div id="pharmaSkillChips" class="pharma-skill-chips"></div>
+        </div>
+
+        <label>
+          Required Skills (comma-separated) *
+          <input type="text" id="jobReqSkills" class="text-input js-chip-field" required placeholder="QA, cGMP, SOP, CAPA, B.Pharm" />
+        </label>
+
+        <label>
+          Preferred / Bonus Skills (comma-separated)
+          <input type="text" id="jobPrefSkills" class="text-input js-chip-field" placeholder="Process Validation, Change Control, QMS, M.Pharm" />
+        </label>
+
+        <div class="form-row">
+          <label>
+            Minimum Experience (Years)
+            <input type="number" id="jobMinExp" class="text-input" min="0" max="40" step="0.5" value="2" />
+          </label>
+          <label>
+            Additional Keywords / Degree
+            <input type="text" id="jobKeywords" class="text-input js-chip-field" placeholder="USFDA, WHO-GMP, BMR, CoA" />
+          </label>
+        </div>
+
+        <div class="form-row">
+          <label>
+            Role Description
+            <input type="text" id="jobDesc" class="text-input" placeholder="Brief summary of role responsibilities..." />
+          </label>
+          <label>
+            Shortcut Button Name (if saving for later)
+            <input type="text" id="jobShortcutName" class="text-input" placeholder="e.g., Sterile QA Lead" />
+          </label>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" id="btnDeleteJob" class="btn btn-danger hidden">Delete Role</button>
+          <button type="button" id="btnSaveAsShortcut" class="btn btn-secondary" title="Save this criteria to your permanent shortcut bar">&#9733; Save as Shortcut</button>
+          <div class="spacer"></div>
+          <button type="button" class="btn btn-secondary" data-close-modal="jobModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Criteria &amp; Re-Rank CVs</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="/parser-client.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
